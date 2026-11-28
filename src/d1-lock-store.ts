@@ -1,7 +1,11 @@
 import { generateLockToken, type LockInfo, type LockManager, type LockOptions } from './lock';
 
 function canonicalPath(path: string): string {
-  return path.replace(/\/+$/, '');
+  let end = path.length;
+  while (end > 0 && path[end - 1] === '/') {
+    end--;
+  }
+  return path.slice(0, end);
 }
 
 // Interpret both existing directory keys (with trailing slash) and new keys.
@@ -20,7 +24,11 @@ const conflicts = `
   )
 `;
 
-/** All lock mutations use primary-database conditional SQL statements. */
+/**
+ * Lock reads and mutations must use the primary D1 database.
+ * The plain D1Database binding routes queries to the primary; do not use
+ * replica-backed D1 Sessions for lock checks, which require current lock state.
+ */
 export class D1LockManager implements LockManager {
   constructor(private db: D1Database) {}
 

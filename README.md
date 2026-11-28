@@ -38,7 +38,7 @@ See the [Sites deployment notes](./README_D1.md#sites) for the build, storage bi
 ### Manual deploy
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 npx wrangler login
 ```
 
@@ -55,6 +55,12 @@ npm run deploy
 ```
 
 For a deployment without the optional logging Durable Object, see [README_D1.md](./README_D1.md). That entrypoint refuses requests with `503` until both credentials are set.
+
+### Upgrading from older versions
+
+- Configure both `WEBDAV_USERNAME` and `WEBDAV_PASSWORD` as runtime secrets before switching. The Worker now returns `503` if either is missing.
+- Apply the D1 lock migration before deploying: `npx wrangler d1 migrations apply DB --remote`. Release outstanding KV locks before switching; old KV locks are not migrated.
+- For the D1-only configuration or ChatGPT Sites, follow the migration and secret instructions in [README_D1.md](./README_D1.md).
 
 ## Why this one
 
@@ -86,7 +92,7 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 
 ## Current limitations
 
-**Locking under concurrent writes:** Lock checks and file operations in R2 are separate. A lock can be acquired or expire after a write has passed its check but before the R2 operation completes. Concurrent clients may therefore overwrite changes despite WebDAV locking, especially during long uploads. Avoid relying on locks as a strict concurrency guarantee when multiple clients modify the same files. Shared locks are represented by a single lock per resource; multiple simultaneous shared owners are not supported.
+**Locking under concurrent writes:** D1 lock acquisition, refresh, and release use atomic conditional SQL. D1 lock checks and file operations in R2 are separate. A lock can be acquired or expire after a write has passed its check but before the R2 operation completes. Concurrent clients may therefore overwrite changes despite WebDAV locking, especially during long uploads. Avoid relying on locks as a strict concurrency guarantee when multiple clients modify the same files. Shared locks are represented by a single lock per resource; multiple simultaneous shared owners are not supported.
 
 ## Client support
 
@@ -189,10 +195,12 @@ Authenticated debug routes live under `/_debug` (`/_debug/http-log`, `/_debug/wr
 
 ## Development and tests
 
+GitHub Actions runs all 277 automated tests locally in the Vitest Workers pool on pushes and pull requests, with no Cloudflare account required. Use Node.js 24 and pnpm 10 to install the locked dependencies.
+
 ```bash
 npm run dev            # local server on port 8080
-npm test -- --run      # full WebDAV protocol suite
-npm run test:d1        # D1 entrypoint with real local R2 and D1
+pnpm exec vitest run    # WebDAV protocol suite
+pnpm run test:d1        # D1 integration suite with local R2 and D1
 ```
 
 Run the Finder and folder-move sequences against a deployed server. Each script works in its own temporary folder and deletes it afterwards (`WEBDAV_REMOTE_KEEP=1` keeps it):

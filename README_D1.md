@@ -9,7 +9,7 @@ When upgrading a former KV deployment, apply the D1 lock migration before deploy
 
 ## Deploy to your Cloudflare account
 
-1. Install dependencies with `npm ci` and sign in with `npx wrangler login`.
+1. Install dependencies with `pnpm install --frozen-lockfile` and sign in with `npx wrangler login`.
 2. Create resources:
 
    ```sh
@@ -56,14 +56,14 @@ require an additional ChatGPT sign-in or service-access header.
 
 ## Tests and storage behavior
 
-Run `npm run test:d1` for real local R2/D1 integration checks covering file upload,
+Run `pnpm run test:d1` for local R2/D1 integration checks covering file upload,
 download, listing, lock enforcement, unlock, move, delete, authentication, missing
 credentials, expiry, and persistence across adapter instances. The existing
-`npm test -- --run` suite exercises the default D1-backed entrypoint.
+`pnpm exec vitest run` suite exercises the default D1-backed entrypoint.
 
 D1 retains the existing lock table and JSON format. Expiry is enforced on reads; D1 does not
 automatically delete expired rows. Periodically delete expired rows if many unique
 paths are locked. The D1 lock manager uses atomic conditional SQL for acquisition, refresh, and release,
 including checks for overlapping directory locks. The R2 operation remains separate
 from the D1 lock check; see [current limitations](./README.md#current-limitations). Native Finder
-mounting is not part of the automated tests.
+mounting is not part of the automated tests. Both suites contain 277 automated tests in total.
