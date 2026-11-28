@@ -54,7 +54,7 @@ npx wrangler login
 npm run deploy
 ```
 
-不需要日志 Durable Object 时，看 [README_D1.md](./README_D1.md)。这个入口在两个凭据都设置好之前会返回 `503`，拒绝所有请求。
+不需要日志 Durable Object 时，看 [README_D1.md](./README_D1.md)。Worker 在两个凭据都设置好之前会返回 `503`，拒绝所有请求。
 
 ### 从旧版本升级
 
