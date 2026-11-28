@@ -119,8 +119,8 @@ describe('WebDAV If Header Conditions', () => {
 			});
 			const response = await executeRequest(request, testEnv);
 
-			// ETags don't match, but request may still proceed
-			expect([200, 404]).toContain(response.status);
+			// No tagged list matches, so the request must fail.
+			assertStatus(412, response);
 		});
 	});
 

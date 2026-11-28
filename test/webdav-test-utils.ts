@@ -23,7 +23,7 @@ const testWorker = worker as unknown as {
 export function createTestEnv(overrides: Partial<Env> = {}): Env {
 	return {
 		...env,
-		DB: undefined,
+		DB: env.DB,
 		LOG_DO: undefined,
 		WEBDAV_USERNAME: 'testuser',
 		WEBDAV_PASSWORD: 'testpass',
@@ -181,6 +181,7 @@ export async function clearTestBucket(
 	testEnv: Env = createTestEnv()
 ): Promise<void> {
 	await env.DB.prepare('DELETE FROM webdav_locks').run();
+	await env.DB.prepare('DELETE FROM webdav_properties').run();
 	let cursor: string | undefined;
 	do {
 		const listed = await testEnv.BUCKET.list({ cursor });

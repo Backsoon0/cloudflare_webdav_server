@@ -63,7 +63,7 @@ describe('WebDAV MKCOL Requests', () => {
 	});
 
 	describe('testMKCOLWithXML', () => {
-		it('should create collection with XML body specifying resourcetype', async () => {
+		it('rejects an unsupported XML body without creating a collection', async () => {
 			const xmlBody = `<?xml version="1.0" encoding="utf-8"?>
 <D:mkcol xmlns:D="DAV:">
   <D:set>
@@ -79,11 +79,22 @@ describe('WebDAV MKCOL Requests', () => {
 			});
 			const response = await executeRequest(request);
 
-			// The current implementation does not parse the XML body, but it allows directory creation
-			assertStatus(201, response);
+			assertStatus(415, response);
 
 			const exists = await fileExists('newdir/');
-			expect(exists).toBe(true);
+			expect(exists).toBe(false);
+		});
+
+		it('rejects an unsupported non-XML body without creating a collection', async () => {
+			const request = t.createAuthRequest('MKCOL', '/bad', { body: 'afafafaf', headers: { 'Content-Type': 'xzy-foo/bar-512' } });
+			assertStatus(415, await executeRequest(request));
+			expect(await fileExists('bad/')).toBe(false);
+		});
+
+		it('accepts an empty request body', async () => {
+			const request = t.createAuthRequest('MKCOL', '/empty', { body: '' });
+			assertStatus(201, await executeRequest(request));
+			expect(await fileExists('empty/')).toBe(true);
 		});
 	});
 });

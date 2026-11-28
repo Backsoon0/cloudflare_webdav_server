@@ -1,0 +1,54 @@
+name: Litmus
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  litmus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.11.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Litmus
+        run: sudo apt-get update && sudo apt-get install -y litmus
+      - name: Run WebDAV interoperability tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          state="${RUNNER_TEMP}/litmus-state"
+          pnpm exec wrangler d1 migrations apply DB --local --persist-to "$state"
+          pnpm exec wrangler dev --local --ip 127.0.0.1 --port 18763 \
+            --persist-to "$state" --var WEBDAV_USERNAME:litmus \
+            --var WEBDAV_PASSWORD:litmus-local-password > "$RUNNER_TEMP/wrangler-litmus.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in {1..60}; do
+            if curl -s -o /dev/null http://127.0.0.1:18763/; then ready=1; break; fi
+            if ! kill -0 "$server" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [[ "$ready" != 1 ]]; then
+            cat "$RUNNER_TEMP/wrangler-litmus.log"
+            exit 1
+          fi
+          curl --fail --silent --show-error -u litmus:litmus-local-password \
+            -X MKCOL http://127.0.0.1:18763/litmus-ci/ > /dev/null
+          # The HTTP Expect: 100-continue test intermittently times out in
+          # wrangler dev's local runtime; keep it out of the required suites.
+          for suite in basic copymove props locks; do
+            TESTS="$suite" litmus http://127.0.0.1:18763/litmus-ci/ litmus litmus-local-password
+          done

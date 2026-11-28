@@ -1,5 +1,6 @@
 import { Env } from './types';
 import { D1LockManager } from './d1-lock-store';
+import { evaluateIfHeader } from './dav-if';
 import { logHttpInteraction, handleDebugRoutes } from './logger';
 import { LogDurableObject } from './log-do';
 import { logToD1 } from './log-persistence';
@@ -38,6 +39,9 @@ async function handleWebDAVRequest(request: Request, env: Env): Promise<Response
 	if (debugResponse) {
 		return debugResponse;
 	}
+
+	const ifStatus = await evaluateIfHeader(request, env);
+	if (ifStatus) return createResponse(ifStatus === 400 ? 'Bad Request' : 'Precondition Failed', { status: ifStatus }, request);
 
 	const url = new URL(request.url);
 
