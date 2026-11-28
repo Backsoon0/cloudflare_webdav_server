@@ -1,5 +1,5 @@
 /**
- * WebDAV Lock implementation using Cloudflare KV.
+ * WebDAV locking contract and protocol helpers.
  *
  * Based on RFC 4918 Section 7: Locking
  * https://tools.ietf.org/html/rfc4918#section-7
@@ -8,7 +8,7 @@
 import { Env } from './types';
 
 /**
- * Lock information stored in KV.
+ * WebDAV lock information.
  */
 export interface LockInfo {
 	token: string;           // opaquelocktoken:xxx
@@ -72,112 +72,19 @@ export function parseLockRequest(body: string): {
 	return result;
 }
 
-/**
- * Get lock for a path from KV.
- */
-export async function getLock(path: string, env: Env): Promise<LockInfo | null> {
-	const key = `lock:${path}`;
-	const data = await env.LOCKS.get(key);
-	if (!data) return null;
+export type LockOptions = Partial<Pick<LockInfo, 'scope' | 'depth' | 'owner' | 'timeout'>>;
 
-	try {
-		const lock = JSON.parse(data) as LockInfo;
-
-		// Check if lock has expired
-		const now = Date.now();
-		const expiresAt = lock.created + (lock.timeout * 1000);
-		if (now > expiresAt) {
-			// Lock expired, delete it
-			await env.LOCKS.delete(key);
-			return null;
-		}
-
-		return lock;
-	} catch (e) {
-		return null;
-	}
+export interface LockManager {
+	acquire(path: string, options: LockOptions): Promise<LockInfo | null>;
+	refresh(path: string, tokens: string[], timeout?: number): Promise<LockInfo | null>;
+	release(path: string, token: string): Promise<boolean>;
+	checkAccess(path: string, tokens: string[], descendants?: boolean): Promise<boolean>;
 }
 
-/**
- * Create a lock in KV.
- */
-export async function createLock(
-	path: string,
-	env: Env,
-	options: {
-		scope?: 'exclusive' | 'shared';
-		depth?: '0' | 'infinity';
-		owner?: string;
-		timeout?: number;
-	} = {}
-): Promise<LockInfo> {
-	const token = generateLockToken();
-	const lock: LockInfo = {
-		token,
-		path,
-		owner: options.owner || '',
-		created: Date.now(),
-		timeout: options.timeout || 3600, // Default 1 hour
-		depth: options.depth || 'infinity',
-		scope: options.scope || 'exclusive'
-	};
-
-	const key = `lock:${path}`;
-	await env.LOCKS.put(key, JSON.stringify(lock), {
-		expirationTtl: lock.timeout
-	});
-
-	return lock;
-}
-
-/**
- * Delete a lock from KV.
- */
-export async function deleteLock(path: string, env: Env): Promise<void> {
-	const key = `lock:${path}`;
-	await env.LOCKS.delete(key);
-}
-
-/**
- * Validate If header with lock tokens.
- *
- * The If header can contain lock tokens that must be validated.
- * Returns true if the request is allowed, false otherwise.
- */
-export async function validateLockToken(
-	path: string,
-	ifHeader: string | null,
-	env: Env
-): Promise<{ valid: boolean; status?: number }> {
-	const lock = await getLock(path, env);
-
-	// No lock exists, allow the request
-	if (!lock) {
-		return { valid: true };
-	}
-
-	// No If header provided but resource is locked
-	if (!ifHeader) {
-		return { valid: false, status: 423 }; // Locked
-	}
-
-	// Parse the If header for lock tokens
-	// Format: (<opaquelocktoken:xxx>) or <uri> (<opaquelocktoken:xxx>)
-	const tokenMatch = ifHeader.match(/opaquelocktoken:[a-f0-9-]+/gi);
-	if (!tokenMatch) {
-		return { valid: false, status: 423 };
-	}
-
-	// Check if any of the tokens match
-	const lockToken = lock.token.replace('opaquelocktoken:', '');
-	for (const token of tokenMatch) {
-		const tokenValue = token.replace('opaquelocktoken:', '');
-		if (tokenValue === lockToken) {
-			return { valid: true };
-		}
-	}
-
-	return { valid: false, status: 423 };
+export function lockTokens(header: string | null): string[] {
+	return Array.from((header || '').matchAll(/(?:Not\s+)?<(opaquelocktoken:[a-f0-9-]+)>/gi))
+		.filter(match => !/^Not\s/i.test(match[0]))
+		.map(match => match[1]);
 }
 
 /**
@@ -207,30 +114,9 @@ export function generateLockResponse(lock: LockInfo, href: string): string {
 export async function checkPathLocked(
 	path: string,
 	env: Env,
-	ifHeader: string | null
+	ifHeader: string | null,
+	descendants = false
 ): Promise<{ locked: boolean; status?: number }> {
-	// Check if the path itself is locked
-	const directLock = await getLock(path, env);
-	if (directLock) {
-		const validation = await validateLockToken(path, ifHeader, env);
-		if (!validation.valid) {
-			return { locked: true, status: validation.status };
-		}
-	}
-
-	// Check if any parent path is locked with depth infinity
-	// This is required for inherited locks
-	const parts = path.split('/');
-	for (let i = parts.length - 1; i > 0; i--) {
-		const parentPath = parts.slice(0, i).join('/');
-		const parentLock = await getLock(parentPath, env);
-		if (parentLock && parentLock.depth === 'infinity') {
-			const validation = await validateLockToken(parentPath, ifHeader, env);
-			if (!validation.valid) {
-				return { locked: true, status: validation.status };
-			}
-		}
-	}
-
-	return { locked: false };
+	const allowed = await env.LOCK_MANAGER.checkAccess(path, lockTokens(ifHeader), descendants);
+	return allowed ? { locked: false } : { locked: true, status: 423 };
 }

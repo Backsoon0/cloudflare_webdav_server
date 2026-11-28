@@ -2,9 +2,7 @@ import { WebDAVDelegate, Env, ObjectMetadata } from './types';
 import { createResponse, addMacOSCompatibilityHeaders, isMacOSWebDAVClient } from './macos';
 import { logWriteOperation, logHttpInteraction } from './logger';
 import {
-	getLock,
-	createLock,
-	deleteLock,
+	lockTokens,
 	parseLockRequest,
 	generateLockResponse,
 	checkPathLocked
@@ -278,12 +276,12 @@ async function handleMoveOrCopy(
 
 	// Check whether the source and destination are locked.
 	const ifHeader = request.headers.get('If');
-	const sourceLockCheck = await checkPathLocked(sourcePath, env, ifHeader);
+	const sourceLockCheck = await checkPathLocked(sourcePath, env, ifHeader, true);
 	if (sourceLockCheck.locked) {
 		return createResponse('Locked', { status: sourceLockCheck.status! }, request);
 	}
 
-	const destinationLockCheck = await checkPathLocked(destinationPath, env, ifHeader);
+	const destinationLockCheck = await checkPathLocked(destinationPath, env, ifHeader, true);
 	if (destinationLockCheck.locked) {
 		return createResponse('Locked', { status: destinationLockCheck.status! }, request);
 	}
@@ -767,7 +765,7 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 
 		// Check if resource is locked
 		const ifHeader = request.headers.get('If');
-		const lockCheck = await checkPathLocked(path, this.env, ifHeader);
+		const lockCheck = await checkPathLocked(path, this.env, ifHeader, true);
 		if (lockCheck.locked) {
 			return createResponse('Locked', { status: lockCheck.status! }, request);
 		}
@@ -820,6 +818,9 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 		const url = new URL(request.url);
 		let path = normalizePath(url.pathname);
 		if (!path.endsWith('/')) path += '/';
+
+		const lockCheck = await checkPathLocked(path, this.env, request.headers.get('If'));
+		if (lockCheck.locked) return createResponse('Locked', { status: 423 }, request);
 
 		// Check whether it already exists
 		const existing = await this.env.BUCKET.get(path);
@@ -963,33 +964,21 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 			lockOptions.depth = depthHeader === '0' ? '0' : 'infinity';
 		}
 
-		// Check for existing lock
-		const existingLock = await getLock(path, this.env);
-		if (existingLock) {
-			// Resource is already locked
-			// Return 423 Locked if the lock token doesn't match
-			const ifHeader = request.headers.get('If');
-			if (ifHeader && !ifHeader.includes(existingLock.token)) {
-				return createResponse('Locked', { status: 423 }, request);
-			}
-			// Lock refresh - return existing lock
-			return createResponse(generateLockResponse(existingLock, url.pathname), {
-				status: 200,
-				headers: {
-					'Content-Type': 'application/xml; charset=utf-8',
-					'Lock-Token': `<${existingLock.token}>`
-				}
-			}, request);
-		}
-
-		// Create new lock
-		const lock = await createLock(path, this.env, lockOptions);
+		const tokens = lockTokens(request.headers.get('If'));
+		const refreshing = body.trim() === '' && tokens.length > 0;
+		const timeoutHeader = request.headers.get('Timeout') || '';
+		const seconds = timeoutHeader.match(/(?:^|,)\s*Second-(\d+)/i);
+		if (seconds) lockOptions.timeout = Math.max(1, Math.min(3600, Number(seconds[1])));
+		const lock = refreshing
+			? await this.env.LOCK_MANAGER.refresh(path, tokens, lockOptions.timeout)
+			: await this.env.LOCK_MANAGER.acquire(path, lockOptions);
+		if (!lock) return createResponse('Locked', { status: 423 }, request);
 
 		console.log(`LOCK operation: ${path} (token: ${lock.token})`);
 		logWriteOperation('LOCK', path, { operation: 'LOCK', path, token: lock.token, result: 'SUCCESS' });
 
 		const response = createResponse(generateLockResponse(lock, url.pathname), {
-			status: existingObj ? 200 : 201,
+			status: refreshing || existingObj ? 200 : 201,
 			headers: {
 				'Content-Type': 'application/xml; charset=utf-8',
 				'Lock-Token': `<${lock.token}>`
@@ -1017,22 +1006,9 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 		}
 		const token = tokenMatch[1];
 
-		// Check if lock exists
-		const existingLock = await getLock(path, this.env);
-		if (!existingLock) {
-			// No lock exists - return 409 Conflict or 204?
-			// RFC 4918 says UNLOCK on unlocked resource should return 204
-			return createResponse(null, { status: 204 }, request);
-		}
-
-		// Verify token matches
-		if (existingLock.token !== token) {
-			// Token doesn't match - return 403 Forbidden
+		if (!await this.env.LOCK_MANAGER.release(path, token)) {
 			return createResponse('Forbidden: Lock token does not match', { status: 403 }, request);
 		}
-
-		// Delete the lock
-		await deleteLock(path, this.env);
 
 		console.log(`UNLOCK operation: ${path} (token: ${token})`);
 		logWriteOperation('UNLOCK', path, { operation: 'UNLOCK', path, token, result: 'SUCCESS' });

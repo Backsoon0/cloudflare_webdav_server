@@ -1,14 +1,15 @@
 # D1-backed WebDAV deployment
 
-This variant replaces the required KV lock namespace with a D1-backed adapter.
+D1 is the only lock backend.
 Files still live in R2. `src/index-d1.ts` uses the existing WebDAV handlers,
 requires both Basic Auth credentials, and disables the optional Durable Object
 log stream. D1 request logging and the authenticated debug routes remain available.
-The existing KV deployment and `npm run deploy` are unchanged.
+The default entrypoint also uses D1 locks and retains optional Durable Object logging.
+When upgrading a former KV deployment, apply the D1 lock migration before deploying and ensure there are no active KV locks; existing KV locks are not imported.
 
 ## Deploy to your Cloudflare account
 
-1. Install dependencies with `npm ci` and sign in with `npx wrangler login`.
+1. Install dependencies with `pnpm install --frozen-lockfile` and sign in with `npx wrangler login`.
 2. Create resources:
 
    ```sh
@@ -55,13 +56,14 @@ require an additional ChatGPT sign-in or service-access header.
 
 ## Tests and storage behavior
 
-Run `npm run test:d1` for real local R2/D1 integration checks covering file upload,
+Run `pnpm run test:d1` for local R2/D1 integration checks covering file upload,
 download, listing, lock enforcement, unlock, move, delete, authentication, missing
 credentials, expiry, and persistence across adapter instances. The existing
-`npm test -- --run` suite continues to target the original KV entrypoint.
+`pnpm exec vitest run` suite exercises the default D1-backed entrypoint.
 
-D1 stores the same lock JSON used by KV. Expiry is enforced on reads; D1 does not
+D1 retains the existing lock table and JSON format. Expiry is enforced on reads; D1 does not
 automatically delete expired rows. Periodically delete expired rows if many unique
-paths are locked. The adapter preserves the existing get/put locking algorithm;
-it does not add atomic lock acquisition for competing requests. Native Finder
-mounting is not part of the automated tests.
+paths are locked. The D1 lock manager uses atomic conditional SQL for acquisition, refresh, and release,
+including checks for overlapping directory locks. The R2 operation remains separate
+from the D1 lock check; see [current limitations](./README.md#current-limitations). Native Finder
+mounting is not part of the automated tests. Both suites contain 277 automated tests in total.

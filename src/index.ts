@@ -1,4 +1,5 @@
 import { Env } from './types';
+import { D1LockManager } from './d1-lock-store';
 import { logHttpInteraction, handleDebugRoutes } from './logger';
 import { LogDurableObject } from './log-do';
 import { logToD1 } from './log-persistence';
@@ -104,8 +105,15 @@ async function logPersistentTargets(
 	}
 }
 
+export type WorkerEnv = Omit<Env, 'LOCK_MANAGER'> & { LOCK_MANAGER?: Env['LOCK_MANAGER'] };
+
 export default {
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	async fetch(request: Request, bindings: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+		if (!bindings.WEBDAV_USERNAME || !bindings.WEBDAV_PASSWORD) {
+			return new Response('WebDAV credentials are not configured', { status: 503 });
+		}
+		if (!bindings.LOCK_MANAGER && !bindings.DB) return new Response('Lock database is not configured', { status: 503 });
+		const env: Env = { ...bindings, LOCK_MANAGER: bindings.LOCK_MANAGER ?? new D1LockManager(bindings.DB!) };
 		let response: Response;
 		let additionalInfo: string | undefined;
 
@@ -129,7 +137,7 @@ export default {
 
 		return response;
 	}
-} as ExportedHandler<Env>;
+} as ExportedHandler<WorkerEnv>;
 
 // Export Durable Object
 export { LogDurableObject };

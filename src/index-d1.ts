@@ -1,8 +1,7 @@
 import worker from './index';
-import { D1LockStore } from './d1-lock-store';
 import type { Env } from './types';
 
-export type D1Env = Omit<Env, 'LOCKS' | 'DB' | 'LOG_DO'> & { DB: D1Database };
+export type D1Env = Omit<Env, 'LOCK_MANAGER' | 'DB' | 'LOG_DO'> & { DB: D1Database };
 
 // Alternate entrypoint for deployments with R2 and D1, without KV or Durable Objects.
 export default {
@@ -12,7 +11,6 @@ export default {
     }
     return worker.fetch!(request, {
       ...env,
-      LOCKS: new D1LockStore(env.DB),
       LOG_DO: undefined
     }, ctx);
   }

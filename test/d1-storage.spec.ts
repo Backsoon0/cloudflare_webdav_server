@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { env, SELF, applyD1Migrations, createExecutionContext } from 'cloudflare:test';
-import { D1LockStore } from '../src/d1-lock-store';
+import { D1LockManager } from '../src/d1-lock-store';
 import worker from '../src/index-d1';
 
 beforeAll(async () => { await applyD1Migrations(env.DB, env.TEST_MIGRATIONS); });
@@ -41,19 +41,47 @@ describe('D1 deployment with real R2 and D1 bindings', () => {
       expect(response.status).toBe(503);
     }
   });
-  it('persists lock updates and deletions across adapter instances', async () => {
-    const first = new D1LockStore(env.DB);
-    const second = new D1LockStore(env.DB);
-    await first.put('persistent', 'first');
-    expect(await second.get('persistent')).toBe('first');
-    await second.put('persistent', 'updated');
-    expect(await first.get('persistent')).toBe('updated');
-    await second.delete('persistent');
-    expect(await first.get('persistent')).toBeNull();
+  it('persists lock lifecycle across manager instances', async () => {
+    const first = new D1LockManager(env.DB);
+    const second = new D1LockManager(env.DB);
+    const lock = await first.acquire('persistent', {depth:'0'});
+    expect(lock).not.toBeNull();
+    const refreshed = await second.refresh('persistent', [lock!.token], 120);
+    expect(refreshed?.token).toBe(lock!.token);
+    expect(refreshed?.timeout).toBe(120);
+    expect(await first.checkAccess('persistent', [lock!.token])).toBe(true);
+    expect(await second.release('persistent', lock!.token)).toBe(true);
+    expect(await first.checkAccess('persistent', [])).toBe(true);
+  });
+  it('preserves existing D1 directory lock records', async () => {
+    const store = new D1LockManager(env.DB);
+    const oldLock = {
+      token: 'opaquelocktoken:' + crypto.randomUUID(), path: 'legacy/', owner: '',
+      created: Date.now(), timeout: 3600, depth: 'infinity', scope: 'exclusive',
+    };
+    await env.DB.prepare('INSERT INTO webdav_locks (key, value, expires_at) VALUES (?, ?, ?)')
+      .bind('lock:legacy/', JSON.stringify(oldLock), oldLock.created + 3600000).run();
+    expect((await store.refresh('legacy', [oldLock.token], 120))?.token).toBe(oldLock.token);
+    expect(await store.release('legacy/', oldLock.token)).toBe(true);
+    expect(await store.checkAccess('legacy/file.txt', [])).toBe(true);
   });
   it('expires persisted locks', async () => {
-    const store = new D1LockStore(env.DB);
-    await store.put('expired','{}',{expirationTtl:-1});
-    expect(await store.get('expired')).toBeNull();
+    const store = new D1LockManager(env.DB);
+    await store.acquire('expired', {timeout:0});
+    expect(await store.checkAccess('expired', [])).toBe(true);
+    expect(await store.acquire('expired', {depth:'0'})).not.toBeNull();
+  });
+  it('grants one exclusive lock for concurrent requests', async () => {
+    const managers = [new D1LockManager(env.DB), new D1LockManager(env.DB)];
+    const locks = await Promise.all(managers.map(manager => manager.acquire('exclusive', {depth:'0'})));
+    expect(locks.filter(Boolean)).toHaveLength(1);
+  });
+  it('checks directory locks and allows unrelated paths', async () => {
+    const store = new D1LockManager(env.DB);
+    const lock = await store.acquire('directory/', {depth:'infinity'});
+    expect(lock).not.toBeNull();
+    expect(await store.checkAccess('directory/nested/file', [lock!.token])).toBe(true);
+    expect(await store.checkAccess('directory-other/file', [])).toBe(true);
+    expect(await store.acquire('directory-other/file', {depth:'0'})).not.toBeNull();
   });
 });

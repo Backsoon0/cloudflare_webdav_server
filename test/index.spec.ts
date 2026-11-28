@@ -2,6 +2,7 @@ import { env, createExecutionContext, waitOnExecutionContext, SELF } from 'cloud
 import { describe, it, expect } from 'vitest';
 import worker from '../src/index';
 import type { Env } from '../src/types';
+import { D1LockManager } from '../src/d1-lock-store';
 
 // Type assertion to ensure worker is available
 const testWorker = worker as unknown as { fetch: (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response> };
@@ -15,6 +16,7 @@ describe('WebDAV worker', () => {
 		const testEnv: Env = {
 			...env,
 			DB: undefined,
+			LOCK_MANAGER: new D1LockManager(env.DB),
 			LOG_DO: undefined,
 			WEBDAV_USERNAME: 'testuser',
 			WEBDAV_PASSWORD: 'testpass'
@@ -34,6 +36,7 @@ describe('WebDAV worker', () => {
 		const testEnv: Env = {
 			...env,
 			DB: undefined,
+			LOCK_MANAGER: new D1LockManager(env.DB),
 			LOG_DO: undefined,
 			WEBDAV_USERNAME: 'testuser',
 			WEBDAV_PASSWORD: 'testpass'
@@ -57,6 +60,7 @@ describe('WebDAV worker', () => {
 		const testEnv: Env = {
 			...env,
 			DB: undefined,
+			LOCK_MANAGER: new D1LockManager(env.DB),
 			LOG_DO: undefined,
 			WEBDAV_USERNAME: 'testuser',
 			WEBDAV_PASSWORD: 'testpass'
@@ -69,7 +73,7 @@ describe('WebDAV worker', () => {
 		expect(response.headers.get('DAV')).toBe('1, 2');
 	});
 
-	it('allows access when no auth is configured (backward compatibility)', async () => {
+	it('rejects requests when credentials are not configured', async () => {
 		const request = new Request('http://example.com', {
 			method: 'OPTIONS'
 		});
@@ -77,6 +81,7 @@ describe('WebDAV worker', () => {
 		const testEnv: Env = {
 			...env,
 			DB: undefined,
+			LOCK_MANAGER: new D1LockManager(env.DB),
 			LOG_DO: undefined,
 			WEBDAV_USERNAME: undefined,
 			WEBDAV_PASSWORD: undefined
@@ -84,7 +89,7 @@ describe('WebDAV worker', () => {
 		const response = await testWorker.fetch(request as any, testEnv, ctx);
 		await waitOnExecutionContext(ctx);
 		await response.text();
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(503);
 	});
 
 	it('rejects macOS invalid default credentials', async () => {
@@ -100,6 +105,7 @@ describe('WebDAV worker', () => {
 		const testEnv: Env = {
 			...env,
 			DB: undefined,
+			LOCK_MANAGER: new D1LockManager(env.DB),
 			LOG_DO: undefined,
 			WEBDAV_USERNAME: 'testuser',
 			WEBDAV_PASSWORD: 'testpass'
@@ -122,6 +128,7 @@ describe('WebDAV worker', () => {
 		const testEnv: Env = {
 			...env,
 			DB: undefined,
+			LOCK_MANAGER: new D1LockManager(env.DB),
 			LOG_DO: undefined,
 			WEBDAV_USERNAME: 'testuser',
 			WEBDAV_PASSWORD: 'testpass'
