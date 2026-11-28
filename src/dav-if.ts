@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { canonical } from './dav-properties';
 
 type Condition = { kind: 'token' | 'etag'; value: string; not: boolean };
 type IfList = { resource: string | null; conditions: Condition[] };
@@ -62,7 +63,7 @@ function pathForResource(tag: string | null, requestUrl: URL): string | null {
   try {
     const url = tag === null ? requestUrl : new URL(tag, requestUrl);
     if (url.origin !== requestUrl.origin || url.search || url.hash) return null;
-    return decodeURIComponent(url.pathname).replace(/\/+/g, '/').replace(/^\//, '').replace(/\/+$/, '');
+    return canonical(decodeURIComponent(url.pathname).replace(/\/+/g, '/').replace(/^\//, ''));
   } catch { return null; }
 }
 

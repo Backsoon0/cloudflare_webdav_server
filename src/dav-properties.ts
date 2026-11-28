@@ -41,7 +41,11 @@ export function parsePatch(body: string): Change[] {
   if (!changes.length) throw new Error('Empty PROPPATCH');
   return changes;
 }
-export function canonical(path: string): string { return path.replace(/\/+$/, ''); }
+export function canonical(path: string): string {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === '/') end--;
+  return path.slice(0, end);
+}
 export async function getProperties(db: D1Database, path: string): Promise<Property[]> {
   const result = await db.prepare('SELECT namespace, name, xml FROM webdav_properties WHERE path = ?').bind(canonical(path)).all<Property>();
   return result.results;
