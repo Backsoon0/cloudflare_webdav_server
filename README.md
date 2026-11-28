@@ -54,7 +54,7 @@ Apply the D1 migration and set the two secrets shown above, then deploy:
 npm run deploy
 ```
 
-For a deployment without the optional logging Durable Object, see [README_D1.md](./README_D1.md). That entrypoint refuses requests with `503` until both credentials are set.
+For a deployment without the optional logging Durable Object, see [README_D1.md](./README_D1.md). The Worker returns `503` until both credentials are set.
 
 ### Upgrading from older versions
 

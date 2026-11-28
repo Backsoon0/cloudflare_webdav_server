@@ -1,10 +1,9 @@
 # D1-backed WebDAV deployment
 
 D1 is the only lock backend.
-Files still live in R2. `src/index-d1.ts` uses the existing WebDAV handlers,
-requires both Basic Auth credentials, and disables the optional Durable Object
-log stream. D1 request logging and the authenticated debug routes remain available.
-The default entrypoint also uses D1 locks and retains optional Durable Object logging.
+Files live in R2. The `src/index.ts` entrypoint requires both Basic Auth credentials.
+D1 request logging and authenticated debug routes remain available.
+The Durable Object live log stream is optional and disabled when `LOG_DO` is not bound.
 When upgrading a former KV deployment, apply the D1 lock migration before deploying and ensure there are no active KV locks; existing KV locks are not imported.
 
 ## Deploy to your Cloudflare account
@@ -41,7 +40,7 @@ Requests return 503 if either credential is missing and 401 if authentication fa
 
 ## Sites
 
-For Sites hosting, select `src/index-d1.ts` as the Worker entrypoint, bundle it to
+For Sites hosting, select `src/index.ts` as the Worker entrypoint, bundle it to
 `dist/server/index.js`, and declare logical bindings `d1: "DB"` and `r2: "BUCKET"`
 in `.openai/hosting.json`. Sites provisions new storage; the Wrangler resource
 names above are not used for Sites hosting. The Sites project ID must be supplied

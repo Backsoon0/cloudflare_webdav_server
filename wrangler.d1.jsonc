@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "s32webdav-d1",
-  "main": "src/index-d1.ts",
+  "main": "src/index.ts",
   "compatibility_date": "2026-04-20",
   "observability": { "enabled": true },
   "d1_databases": [{

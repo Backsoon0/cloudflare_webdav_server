@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { env, SELF, applyD1Migrations, createExecutionContext } from 'cloudflare:test';
 import { D1LockManager } from '../src/d1-lock-store';
-import worker from '../src/index-d1';
+import worker from '../src/index';
 
 beforeAll(async () => { await applyD1Migrations(env.DB, env.TEST_MIGRATIONS); });
 const call = (method: string, path: string, init: RequestInit = {}) => {
