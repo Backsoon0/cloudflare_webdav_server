@@ -84,6 +84,10 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 - Locks in Workers KV, or in D1 if you prefer not to use KV ([D1 deployment](./README_D1.md)).
 - Optional request logs in D1 and a live log stream in a Durable Object, behind the same Basic Auth.
 
+## Current limitations
+
+**Locking under concurrent writes:** Lock checks and file operations in R2 are separate. A lock can be acquired or expire after a write has passed its check but before the R2 operation completes. Concurrent clients may therefore overwrite changes despite WebDAV locking, especially during long uploads. Lock acquisition also uses a separate read and write and is not atomic, including with the D1 backend. Avoid relying on locks as a strict concurrency guarantee when multiple clients modify the same files.
+
 ## Client support
 
 | Client | Status | How it is checked |
