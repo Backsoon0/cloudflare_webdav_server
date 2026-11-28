@@ -45,7 +45,7 @@ npx wrangler login
 Create these resources and put their names and IDs in `wrangler.jsonc`:
 
 - R2 bucket bound as `BUCKET` (required)
-- D1 database bound as `DB` (required, locks and request logs)
+- D1 database bound as `DB` (required, locks, WebDAV properties, and request logs)
 - Durable Object binding `LOG_DO` (optional, live logs)
 
 Apply the D1 migration and set the two secrets shown above, then deploy:
@@ -59,7 +59,7 @@ For a deployment without the optional logging Durable Object, see [README_D1.md]
 ### Upgrading from older versions
 
 - Configure both `WEBDAV_USERNAME` and `WEBDAV_PASSWORD` as runtime secrets before switching. The Worker now returns `503` if either is missing.
-- Apply the D1 lock migration before deploying: `npx wrangler d1 migrations apply DB --remote`. Release outstanding KV locks before switching; old KV locks are not migrated.
+- Apply all D1 migrations, including the properties table, before deploying: `npx wrangler d1 migrations apply DB --remote`. Release outstanding KV locks before switching; old KV locks are not migrated.
 - For the D1-only configuration or ChatGPT Sites, follow the migration and secret instructions in [README_D1.md](./README_D1.md).
 
 ## Why this one
@@ -74,7 +74,7 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 | Finder chunked upload with `X-Expected-Entity-Length` | Yes | No | No | No | No |
 | Finder deleting a `._*` sidecar that does not exist | `204`, so "Replace" succeeds | `404` | `404` | — | — |
 | `PUT` streamed into R2, not buffered in Worker memory | Yes, when `Content-Length` is known | No | No | Yes | No |
-| Automated tests | 277 tests, including Finder and Explorer request sequences, plus remote E2E scripts | litmus in CI (basic, copymove, props, locks) | litmus in CI (basic, copymove, props) | None for WebDAV | None |
+| Automated tests | 280 tests, including Finder and Explorer request sequences, plus remote E2E scripts | litmus in CI (basic, copymove, props, locks) | litmus in CI (basic, copymove, props) | None for WebDAV | None |
 
 **When another project fits better:** if you want a file manager in the browser, FlareDrive and Davflare ship one and this project does not. If you need litmus results in CI today, r2-webdav and Davflare publish them.
 
@@ -91,6 +91,8 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 - Optional request logs in D1 and a live log stream in a Durable Object, behind the same Basic Auth.
 
 ## Current limitations
+
+**Property consistency:** Custom WebDAV properties are stored in D1. R2 file changes and D1 property changes are separate operations; failures or concurrent changes can leave them out of sync. Back up both R2 and D1.
 
 **Locking under concurrent writes:** D1 lock acquisition, refresh, and release use atomic conditional SQL. D1 lock checks and file operations in R2 are separate. A lock can be acquired or expire after a write has passed its check but before the R2 operation completes. Concurrent clients may therefore overwrite changes despite WebDAV locking, especially during long uploads. Avoid relying on locks as a strict concurrency guarantee when multiple clients modify the same files. Shared locks are represented by a single lock per resource; multiple simultaneous shared owners are not supported.
 
@@ -195,7 +197,7 @@ Authenticated debug routes live under `/_debug` (`/_debug/http-log`, `/_debug/wr
 
 ## Development and tests
 
-GitHub Actions runs all 277 automated tests locally in the Vitest Workers pool on pushes and pull requests, with no Cloudflare account required. Use Node.js 24 and pnpm 10 to install the locked dependencies.
+GitHub Actions runs all 280 automated tests locally in the Vitest Workers pool on pushes and pull requests, with no Cloudflare account required. Use Node.js 24 and pnpm 10 to install the locked dependencies.
 
 ```bash
 npm run dev            # local server on port 8080

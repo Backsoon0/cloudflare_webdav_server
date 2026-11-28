@@ -1,3 +1,4 @@
+import { parseFind, parsePatch, enrichResponse, applyChanges, deleteProperties, copyProperties, emptyProperty } from './dav-properties';
 import { WebDAVDelegate, Env, ObjectMetadata } from './types';
 import { createResponse, addMacOSCompatibilityHeaders, isMacOSWebDAVClient } from './macos';
 import { logWriteOperation, logHttpInteraction } from './logger';
@@ -306,6 +307,14 @@ async function handleMoveOrCopy(
 			return createResponse('Conflict: Destination parent does not exist', { status: 409 }, request);
 		}
 
+		// Overlapping trees cannot be copied safely: deleting or replacing the
+		// destination could otherwise remove the source or its properties.
+		const sourceBase = removeTrailingSlash(sourcePath);
+		const destinationBase = removeTrailingSlash(destinationPath);
+		if (sourceInfo.isCollection && (destinationBase.startsWith(sourceBase + '/') || sourceBase.startsWith(destinationBase + '/'))) {
+			return createResponse('Forbidden: Overlapping collections', { status: 403 }, request);
+		}
+
 		// Handle collection (directory)
 		if (sourceInfo.isCollection) {
 			return await handleMoveOrCopyCollection(
@@ -320,6 +329,7 @@ async function handleMoveOrCopy(
 
 		await env.BUCKET.put(destinationPath, sourceObj.body, { httpMetadata: sourceObj.httpMetadata });
 
+		if (env.DB) await copyProperties(env.DB, sourcePath, destinationPath, false, isMove);
 		if (isMove) {
 			await env.BUCKET.delete(sourcePath);
 		}
@@ -413,6 +423,7 @@ async function handleMoveOrCopyCollection(
 		}
 	}
 
+	if (env.DB) await copyProperties(env.DB, sourcePath, destinationPath, depth.toLowerCase() === 'infinity', isMove);
 	console.log(`${request.method} collection: ${sourcePath} -> ${destinationPath}`);
 	logWriteOperation(request.method, sourcePath, {
 		sourcePath,
@@ -803,6 +814,7 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 				// Delete single file
 				await this.env.BUCKET.delete(path);
 			}
+			if (this.env.DB) await deleteProperties(this.env.DB, path, resourceInfo.isCollection);
 			logWriteOperation('DELETE', path, { operation: 'DELETE', path, result: 'SUCCESS' });
 			const response = createResponse(null, { status: 204 }, request);
 			logHttpInteraction(request, response, 'DELETE SUCCESS');
@@ -883,12 +895,15 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 		const url = new URL(request.url);
 		let path = normalizePath(url.pathname);
 		const depth = request.headers.get('Depth') || '1';
-		const xml = await buildPropfindResponse(path, url, this.env, depth);
+		let find;
+		try { find = parseFind(await request.text()); } catch { return createResponse('Bad Request', { status: 400 }, request); }
+		let xml = await buildPropfindResponse(path, url, this.env, depth);
 
 		if (!xml) {
 			return createResponse('Not Found', { status: 404 }, request);
 		}
 
+		xml = await enrichResponse(xml, find, this.env.DB);
 		// PROPFIND returns 207 Multi-Status
 		return createResponse(xml, {
 			status: 207,
@@ -929,22 +944,18 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 			return createResponse('Not Found', { status: 404 }, request);
 		}
 
-		// Return 207 acknowledging the request; we don't store custom properties
-		const encodedHref = ('/' + path).split('/').map(s => s ? encodeURIComponent(s) : s).join('/');
-		const xml = `<?xml version="1.0" encoding="utf-8"?>
-<D:multistatus xmlns:D="DAV:">
-  <D:response>
-    <D:href>${escapeXml(encodedHref)}</D:href>
-    <D:propstat>
-      <D:prop/>
-      <D:status>HTTP/1.1 200 OK</D:status>
-    </D:propstat>
-  </D:response>
-</D:multistatus>`;
-		return createResponse(xml, {
-			status: 207,
-			headers: { 'Content-Type': 'application/xml; charset=utf-8', 'DAV': '1, 2' }
-		}, request);
+		if (!this.env.DB) return createResponse('Property database is not configured', { status: 503 }, request);
+		let changes;
+		try { changes = parsePatch(await request.text()); } catch { return createResponse('Bad Request', { status: 400 }, request); }
+		const protectedChange = changes.some(({ property }) => property.namespace === 'DAV:');
+		if (!protectedChange) await applyChanges(this.env.DB, path, changes);
+		const statuses = changes.map(({ property }) => {
+			const status = protectedChange ? (property.namespace === 'DAV:' ? '403 Forbidden' : '424 Failed Dependency') : '200 OK';
+			return `<D:propstat><D:prop>${emptyProperty(property)}</D:prop><D:status>HTTP/1.1 ${status}</D:status></D:propstat>`;
+		}).join('');
+		const href = ('/' + path).split('/').map(s => s ? encodeURIComponent(s) : s).join('/');
+		const xml = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>${escapeXml(href)}</D:href>${statuses}</D:response></D:multistatus>`;
+		return createResponse(xml, { status: 207, headers: { 'Content-Type': 'application/xml; charset=utf-8', DAV: '1, 2' } }, request);
 	}
 
 	async onLock(request: Request): Promise<Response> {

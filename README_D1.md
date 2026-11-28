@@ -46,7 +46,7 @@ in `.openai/hosting.json`. Sites provisions new storage; the Wrangler resource
 names above are not used for Sites hosting. The Sites project ID must be supplied
 by Sites, not copied from a different deployment.
 
-The `webdav_locks` schema must be applied as a deployment migration. Sites expects
+The `webdav_locks` and `webdav_properties` schemas must be applied as deployment migrations. Sites expects
 its migration metadata and SQL in the project's `drizzle/` directory; use the
 Sites workflow to generate/package that migration. Set both credentials as Sites
 runtime secrets before publishing. For Finder or other ordinary WebDAV clients,
@@ -65,4 +65,4 @@ automatically delete expired rows. Periodically delete expired rows if many uniq
 paths are locked. The D1 lock manager uses atomic conditional SQL for acquisition, refresh, and release,
 including checks for overlapping directory locks. The R2 operation remains separate
 from the D1 lock check; see [current limitations](./README.md#current-limitations). Native Finder
-mounting is not part of the automated tests. Both suites contain 277 automated tests in total.
+mounting is not part of the automated tests. Both suites contain 280 automated tests in total.
