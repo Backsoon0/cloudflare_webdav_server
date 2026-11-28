@@ -98,7 +98,7 @@ describe('WebDAV Server Simple Tests', () => {
 	});
 
 	describe('testOptionsNoAuth', () => {
-		it('should return OPTIONS without authentication', async () => {
+		it('should reject OPTIONS when credentials are not configured', async () => {
 			const testEnv = createTestEnv({
 				WEBDAV_USERNAME: undefined,
 				WEBDAV_PASSWORD: undefined
@@ -109,8 +109,7 @@ describe('WebDAV Server Simple Tests', () => {
 			});
 			const response = await executeRequest(request, testEnv);
 
-			assertStatus(200, response);
-			assertHeaderContains('Allow', 'PROPFIND', response);
+			assertStatus(503, response);
 		});
 	});
 

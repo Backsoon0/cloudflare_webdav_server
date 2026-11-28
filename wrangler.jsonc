@@ -27,7 +27,8 @@
     {
       "binding": "DB",
       "database_name": "s3acl",
-      "database_id": "c67c9e42-4869-4449-b4fd-25981ee60983"
+      "database_id": "c67c9e42-4869-4449-b4fd-25981ee60983",
+      "migrations_dir": "migrations-d1"
     }
   	],
 	"r2_buckets": [
@@ -36,12 +37,6 @@
 		"binding": "BUCKET"
 		}
   ],
-	"kv_namespaces": [
-		{
-			"binding": "LOCKS",
-			"id": "8e119b317c5547d181c1f63e46016304"
-		}
-	],
 	"durable_objects": {
 		"bindings": [
 			{
@@ -60,10 +55,6 @@
 	 * Environment Variables
 	 * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
 	 */
-	"vars": {
-	   "WEBDAV_USERNAME": "bowman",
-	   "WEBDAV_PASSWORD": "password"
-	 },
 	/**
 	 * Note: Use secrets to store sensitive data.
 	 * https://developers.cloudflare.com/workers/configuration/secrets/

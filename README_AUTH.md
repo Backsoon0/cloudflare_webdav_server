@@ -6,13 +6,11 @@ This WebDAV server now supports Basic Auth authentication.
 
 ### 1. Local development
 
-Uncomment and configure the environment variables in `wrangler.jsonc`:
+Create an untracked `.dev.vars` file for local credentials:
 
-```jsonc
-"vars": {
-  "WEBDAV_USERNAME": "your_username",
-  "WEBDAV_PASSWORD": "your_password"
-}
+```dotenv
+WEBDAV_USERNAME=your_username
+WEBDAV_PASSWORD=your_password
 ```
 
 ### 2. Production
@@ -27,9 +25,9 @@ wrangler secret put WEBDAV_USERNAME
 wrangler secret put WEBDAV_PASSWORD
 ```
 
-### 3. Backward compatibility
+### 3. Missing credentials
 
-If `WEBDAV_USERNAME` and `WEBDAV_PASSWORD` are not set, the server will allow all requests through for backward compatibility.
+If either credential is missing, the server returns `503` until both are configured.
 
 ## Usage
 

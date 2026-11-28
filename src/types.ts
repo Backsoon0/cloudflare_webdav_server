@@ -1,14 +1,9 @@
-/** Minimal lock storage contract shared by Workers KV and the D1 adapter. */
-export interface LockStorage {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
-  delete(key: string): Promise<void>;
-}
+import type { LockManager } from './lock';
 
 export interface Env {
 	BUCKET: R2Bucket;
 	DB?: D1Database;
-	LOCKS: LockStorage;
+	LOCK_MANAGER: LockManager;
 	LOG_DO?: DurableObjectNamespace;
 	WEBDAV_USERNAME?: string;
 	WEBDAV_PASSWORD?: string;

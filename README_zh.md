@@ -21,12 +21,12 @@ Cloudflare 上的 WebDAV 服务大多用 `curl`、`litmus` 或手机 App 测试�
 | | 本项目 | [r2-webdav](https://github.com/abersheeran/r2-webdav) (`6ce5bfe`) | [Davflare](https://github.com/fanchenggang/Davflare) (`79d16fd`) | [FlareDrive](https://github.com/longern/FlareDrive) (`17e74e5`) | [CFr2-webdav](https://github.com/aigem/CFr2-webdav) (`226f150`) |
 |---|---|---|---|---|---|
 | 运行平台 | Workers | Workers | Pages | Pages | Workers |
-| `LOCK` / `UNLOCK`（访达读写挂载必需） | 是，存在 KV 或 D1 | 是，存在 R2 元数据 | 是，存在 R2 元数据 | 否，声明 `DAV: 1` | 否，声明 `DAV: 1, 2`，但 `LOCK` 返回 405 |
+| `LOCK` / `UNLOCK`（访达读写挂载必需） | 是，存在 D1 | 是，存在 R2 元数据 | 是，存在 R2 元数据 | 否，声明 `DAV: 1` | 否，声明 `DAV: 1, 2`，但 `LOCK` 返回 405 |
 | `PROPPATCH`（资源管理器会发） | 是 | 是 | 是 | 否 | 否 |
 | 访达带 `X-Expected-Entity-Length` 的分块上传 | 是 | 否 | 否 | 否 | 否 |
 | 访达删除不存在的 `._*` 附属文件 | 返回 `204`，“替换”能成功 | `404` | `404` | — | — |
 | `PUT` 流式写入 R2，不在 Worker 内存里整体缓存 | 是（有 `Content-Length` 时） | 否 | 否 | 是 | 否 |
-| 自动化测试 | 269 个测试，含访达和资源管理器的请求序列，另有远程端到端脚本 | CI 跑 litmus（basic、copymove、props、locks） | CI 跑 litmus（basic、copymove、props） | 没有 WebDAV 测试 | 无 |
+| 自动化测试 | 277 个测试，含访达和资源管理器的请求序列，另有远程端到端脚本 | CI 跑 litmus（basic、copymove、props、locks） | CI 跑 litmus（basic、copymove、props） | 没有 WebDAV 测试 | 无 |
 
 **什么时候别的项目更合适：** 想在浏览器里管理文件，FlareDrive 和 Davflare 自带网页文件管理器，本项目没有。需要现成的 litmus CI 结果，r2-webdav 和 Davflare 都公开了。
 
@@ -39,8 +39,12 @@ Cloudflare 上的 WebDAV 服务大多用 `curl`、`litmus` 或手机 App 测试�
 - 条件请求（`If-Match`、`If-None-Match`、`If-Modified-Since`），`PUT` 和 `PROPFIND` 返回的 R2 ETag 一致。
 - 文件名可以带空格、`#`、`%`、`+`、`&` 和括号。
 - 用 Workers secrets 做 Basic Auth。
-- 锁可以存在 Workers KV，不想用 KV 也可以存在 D1（见 [D1 部署](./README_D1.md)）。
+- D1 锁管理器支持原子加锁、续期和释放。
 - 可选把请求日志写进 D1、用 Durable Object 看实时日志，同样受 Basic Auth 保护。
+
+## 当前限制
+
+D1 锁检查与 R2 文件操作是独立的步骤，并发修改时无法保证二者的原子性。长时间上传期间锁可能过期，多个客户端同时操作同一文件时需注意覆盖风险。每个资源只保存一个锁，不支持多个共享锁持有者。
 
 ## 客户端支持
 
@@ -64,9 +68,10 @@ Cloudflare 上的 WebDAV 服务大多用 `curl`、`litmus` 或手机 App 测试�
 ### 一键部署
 
 1. 点上面的 **Deploy to Cloudflare**，按提示完成部署。
-2. 正式使用前先设置账号密码。不设置的话，服务器会放行所有请求。
+2. 正式使用前先设置账号密码。未设置完整凭据时，服务器返回 `503`。
 
    ```bash
+   npx wrangler d1 migrations apply DB --remote
    npx wrangler secret put WEBDAV_USERNAME
    npx wrangler secret put WEBDAV_PASSWORD
    ```
@@ -83,8 +88,7 @@ npx wrangler login
 创建下面这些资源，把名字和 ID 填进 `wrangler.jsonc`：
 
 - R2 存储桶，绑定名 `BUCKET`（必需）
-- KV 命名空间，绑定名 `LOCKS`（必需）
-- D1 数据库，绑定名 `DB`（可选，请求日志）
+- D1 数据库，绑定名 `DB`（必需，锁和请求日志）
 - Durable Object，绑定名 `LOG_DO`（可选，实时日志）
 
 设置上面那两个 secret，然后部署：
@@ -93,7 +97,7 @@ npx wrangler login
 npm run deploy
 ```
 
-想把锁存在 D1 而不是 KV，看 [README_D1.md](./README_D1.md)。这个入口在两个凭据都设置好之前会返回 `503`，拒绝所有请求。
+不需要日志 Durable Object 时，看 [README_D1.md](./README_D1.md)。这个入口在两个凭据都设置好之前会返回 `503`，拒绝所有请求。
 
 ## 连接客户端
 
@@ -143,11 +147,11 @@ curl -u user:pass -X DELETE https://your-worker.your-subdomain.workers.dev/remot
 
 ## 费用
 
-个人使用一般在 Cloudflare Workers、R2 和 KV 的免费额度内。具体额度以 Cloudflare 当前的价格页面为准。
+个人使用一般在 Cloudflare Workers、R2 和 D1 的免费额度内。具体额度以 Cloudflare 当前的价格页面为准。
 
 ## 常见问题
 
-**访达只读挂载。** 服务器支持锁，访达才会读写挂载。检查 `LOCKS` KV 命名空间（或 D1 锁表）是否已绑定，然后断开重连。
+**访达只读挂载。** 服务器支持锁，访达才会读写挂载。检查 `DB` 绑定和 D1 锁表是否配置完成，然后断开重连。
 
 **访达反复要密码。** 确认线上 Worker 已经把 `WEBDAV_USERNAME` 和 `WEBDAV_PASSWORD` 都设成了 secret。
 
@@ -170,7 +174,7 @@ WebDAV 客户端（访达、资源管理器、GVfs、curl）
     ▼
 Cloudflare Worker
     ├── R2 存储桶 ........ 文件内容；文件夹是 key 前缀，可带以 "/" 结尾的标记对象
-    ├── KV 或 D1 ......... 带过期时间的锁令牌
+    ├── D1 ............... 带过期时间的锁令牌
     ├── D1 ............... 可选的持久化请求日志
     └── Durable Object ... 可选的实时日志流
 ```
@@ -181,7 +185,7 @@ Cloudflare Worker
 
 ```bash
 npm run dev            # 本地服务，端口 8080
-npm test -- --run      # 完整测试（KV 入口）
+npm test -- --run      # 完整 WebDAV 协议测试
 npm run test:d1        # D1 入口，使用本地真实 R2 和 D1
 ```
 

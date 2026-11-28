@@ -4,10 +4,14 @@
  * This file provides a set of test helpers that mirror sabre-io/dav's testing style.
  */
 
-import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { env, applyD1Migrations, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import worker from '../src/index';
 import type { Env } from '../src/types';
+import { D1LockManager } from '../src/d1-lock-store';
+import { beforeAll } from 'vitest';
+
+beforeAll(async () => { await applyD1Migrations(env.DB, env.TEST_MIGRATIONS); });
 
 const testWorker = worker as unknown as {
 	fetch: (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response>
@@ -23,7 +27,7 @@ export function createTestEnv(overrides: Partial<Env> = {}): Env {
 		LOG_DO: undefined,
 		WEBDAV_USERNAME: 'testuser',
 		WEBDAV_PASSWORD: 'testpass',
-		LOCKS: env.LOCKS || {} as KVNamespace, // Use env.LOCKS if available, otherwise mock
+		LOCK_MANAGER: new D1LockManager(env.DB),
 		...overrides
 	};
 }
@@ -176,6 +180,7 @@ export async function getFileContent(
 export async function clearTestBucket(
 	testEnv: Env = createTestEnv()
 ): Promise<void> {
+	await env.DB.prepare('DELETE FROM webdav_locks').run();
 	let cursor: string | undefined;
 	do {
 		const listed = await testEnv.BUCKET.list({ cursor });
