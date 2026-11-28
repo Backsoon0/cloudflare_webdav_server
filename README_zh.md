@@ -74,7 +74,7 @@ npm run deploy
 | 访达带 `X-Expected-Entity-Length` 的分块上传 | 是 | 否 | 否 | 否 | 否 |
 | 访达删除不存在的 `._*` 附属文件 | 返回 `204`，“替换”能成功 | `404` | `404` | — | — |
 | `PUT` 流式写入 R2，不在 Worker 内存里整体缓存 | 是（有 `Content-Length` 时） | 否 | 否 | 是 | 否 |
-| 自动化测试 | 280 个测试，含访达和资源管理器的请求序列，另有远程端到端脚本 | CI 跑 litmus（basic、copymove、props、locks） | CI 跑 litmus（basic、copymove、props） | 没有 WebDAV 测试 | 无 |
+| 自动化测试 | 290 个测试，含访达和资源管理器的请求序列，另有远程端到端脚本 | CI 跑 litmus（basic、copymove、props、locks） | CI 跑 litmus（basic、copymove、props） | 没有 WebDAV 测试 | 无 |
 
 **什么时候别的项目更合适：** 想在浏览器里管理文件，FlareDrive 和 Davflare 自带网页文件管理器，本项目没有。需要现成的 litmus CI 结果，r2-webdav 和 Davflare 都公开了。
 
@@ -94,7 +94,7 @@ npm run deploy
 
 **属性一致性：** 自定义 WebDAV 属性存储在 D1 中。R2 文件操作和 D1 属性操作是分开的，失败或并发修改可能导致二者不一致。请同时备份 R2 和 D1。
 
-**并发写入时的锁：** D1 使用原子条件 SQL 获取、续期和释放锁。D1 锁检查与 R2 文件操作是独立的步骤。文件操作通过锁检查后、R2 操作完成前，锁可能被获取或过期，因此并发客户端仍可能覆盖文件，尤其是长时间上传时。不要将锁视为多个客户端同时修改相同文件时的严格并发保证。每个资源只保存一个锁，不支持多个共享锁持有者。
+**并发写入时的锁：** D1 使用原子条件 SQL 获取、续期和释放锁。D1 锁检查与 R2 文件操作是独立的步骤。文件操作通过锁检查后、R2 操作完成前，锁可能被获取或过期，因此并发客户端仍可能覆盖文件，尤其是长时间上传时。不要将锁视为多个客户端同时修改相同文件时的严格并发保证。共享锁支持多个同时持有者。
 
 ## 客户端支持
 
@@ -197,7 +197,9 @@ Cloudflare Worker
 
 ## 开发和测试
 
-GitHub Actions 在 push 和 pull request 时，通过 Vitest Workers 池在本地运行全部 280 项自动化测试，无需 Cloudflare 账号。使用 Node.js 24 和 pnpm 10 安装锁定的依赖版本。
+独立的 Litmus 工作流在本地 Workers、R2 和 D1 上运行 `basic`、`copymove`、`props` 和 `locks` 测试。`http` 测试组暂未纳入，因为其中的 `Expect: 100-continue` 检查在本地运行时偶尔超时。
+
+GitHub Actions 在 push 和 pull request 时，通过 Vitest Workers 池在本地运行全部 290 项自动化测试，无需 Cloudflare 账号。使用 Node.js 24 和 pnpm 10 安装锁定的依赖版本。
 
 ```bash
 npm run dev            # 本地服务，端口 8080

@@ -6,6 +6,8 @@
  */
 
 import { Env } from './types';
+import { DOMParser } from '@xmldom/xmldom';
+import { parseIfHeader } from './dav-if';
 
 /**
  * WebDAV lock information.
@@ -50,11 +52,14 @@ export function parseLockRequest(body: string): {
 } {
 	const result: any = {};
 
-	// Parse scope
-	if (body.includes('<D:exclusive')) {
-		result.scope = 'exclusive';
-	} else if (body.includes('<D:shared')) {
-		result.scope = 'shared';
+	// Namespace prefixes are arbitrary, including the default namespace.
+	if (body.trim()) {
+		try {
+			const doc = new DOMParser().parseFromString(body, 'application/xml');
+			const scope = doc.getElementsByTagNameNS('DAV:', 'lockscope')[0];
+			if (scope?.getElementsByTagNameNS('DAV:', 'exclusive').length) result.scope = 'exclusive';
+			else if (scope?.getElementsByTagNameNS('DAV:', 'shared').length) result.scope = 'shared';
+		} catch { /* The caller handles unsupported lock requests. */ }
 	}
 
 	// Parse depth (default to infinity for collections)
@@ -79,12 +84,19 @@ export interface LockManager {
 	refresh(path: string, tokens: string[], timeout?: number): Promise<LockInfo | null>;
 	release(path: string, token: string): Promise<boolean>;
 	checkAccess(path: string, tokens: string[], descendants?: boolean): Promise<boolean>;
+	matchesToken(path: string, token: string): Promise<boolean>;
 }
 
 export function lockTokens(header: string | null): string[] {
-	return Array.from((header || '').matchAll(/(?:Not\s+)?<(opaquelocktoken:[a-f0-9-]+)>/gi))
-		.filter(match => !/^Not\s/i.test(match[0]))
-		.map(match => match[1]);
+	if (!header) return [];
+	try {
+		// Submission is independent of whether a list was true, including Not.
+		return parseIfHeader(header).flatMap(list => list.conditions
+			.filter(condition => condition.kind === 'token')
+			.map(condition => condition.value));
+	} catch {
+		return [];
+	}
 }
 
 /**

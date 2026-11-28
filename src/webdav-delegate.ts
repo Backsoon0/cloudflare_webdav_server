@@ -275,11 +275,13 @@ async function handleMoveOrCopy(
 		return createResponse('Forbidden: Cannot move/copy to self', { status: 403 }, request);
 	}
 
-	// Check whether the source and destination are locked.
+	// COPY reads the source; MOVE changes it and requires its lock token.
 	const ifHeader = request.headers.get('If');
-	const sourceLockCheck = await checkPathLocked(sourcePath, env, ifHeader, true);
-	if (sourceLockCheck.locked) {
-		return createResponse('Locked', { status: sourceLockCheck.status! }, request);
+	if (isMove) {
+		const sourceLockCheck = await checkPathLocked(sourcePath, env, ifHeader, true);
+		if (sourceLockCheck.locked) {
+			return createResponse('Locked', { status: sourceLockCheck.status! }, request);
+		}
 	}
 
 	const destinationLockCheck = await checkPathLocked(destinationPath, env, ifHeader, true);
@@ -834,6 +836,24 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 		const lockCheck = await checkPathLocked(path, this.env, request.headers.get('If'));
 		if (lockCheck.locked) return createResponse('Locked', { status: 423 }, request);
 
+		// Extended MKCOL bodies are not supported. Inspect the stream without
+		// buffering an arbitrarily large request, including when length is unknown.
+		if (request.body) {
+			const reader = request.body.getReader();
+			try {
+				while (true) {
+					const { done, value } = await reader.read();
+					if (done) break;
+					if (value.byteLength > 0) {
+						void reader.cancel().catch(() => {});
+						return createResponse('Unsupported Media Type', { status: 415 }, request);
+					}
+				}
+			} finally {
+				reader.releaseLock();
+			}
+		}
+
 		// Check whether it already exists
 		const existing = await this.env.BUCKET.get(path);
 		if (existing) {
@@ -988,7 +1008,10 @@ export class WebDAVDelegateImpl implements WebDAVDelegate {
 		console.log(`LOCK operation: ${path} (token: ${lock.token})`);
 		logWriteOperation('LOCK', path, { operation: 'LOCK', path, token: lock.token, result: 'SUCCESS' });
 
-		const response = createResponse(generateLockResponse(lock, url.pathname), {
+		const rootResource = refreshing ? await getResourceInfo(lock.path, this.env.BUCKET) : null;
+		let lockRoot = refreshing ? '/' + lock.path.split('/').map(encodeURIComponent).join('/') : url.pathname;
+		if (rootResource?.isCollection && !lockRoot.endsWith('/')) lockRoot += '/';
+		const response = createResponse(generateLockResponse(lock, lockRoot), {
 			status: refreshing || existingObj ? 200 : 201,
 			headers: {
 				'Content-Type': 'application/xml; charset=utf-8',
@@ -1150,6 +1173,10 @@ function renderResponse(href: string, obj: ObjectMetadata, isCollection: boolean
         <D:supportedlock>
           <D:lockentry>
             <D:lockscope><D:exclusive/></D:lockscope>
+            <D:locktype><D:write/></D:locktype>
+          </D:lockentry>
+          <D:lockentry>
+            <D:lockscope><D:shared/></D:lockscope>
             <D:locktype><D:write/></D:locktype>
           </D:lockentry>
         </D:supportedlock>

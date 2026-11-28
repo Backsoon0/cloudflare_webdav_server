@@ -74,7 +74,7 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 | Finder chunked upload with `X-Expected-Entity-Length` | Yes | No | No | No | No |
 | Finder deleting a `._*` sidecar that does not exist | `204`, so "Replace" succeeds | `404` | `404` | — | — |
 | `PUT` streamed into R2, not buffered in Worker memory | Yes, when `Content-Length` is known | No | No | Yes | No |
-| Automated tests | 280 tests, including Finder and Explorer request sequences, plus remote E2E scripts | litmus in CI (basic, copymove, props, locks) | litmus in CI (basic, copymove, props) | None for WebDAV | None |
+| Automated tests | 290 tests, including Finder and Explorer request sequences, plus remote E2E scripts | litmus in CI (basic, copymove, props, locks) | litmus in CI (basic, copymove, props) | None for WebDAV | None |
 
 **When another project fits better:** if you want a file manager in the browser, FlareDrive and Davflare ship one and this project does not. If you need litmus results in CI today, r2-webdav and Davflare publish them.
 
@@ -94,7 +94,7 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 
 **Property consistency:** Custom WebDAV properties are stored in D1. R2 file changes and D1 property changes are separate operations; failures or concurrent changes can leave them out of sync. Back up both R2 and D1.
 
-**Locking under concurrent writes:** D1 lock acquisition, refresh, and release use atomic conditional SQL. D1 lock checks and file operations in R2 are separate. A lock can be acquired or expire after a write has passed its check but before the R2 operation completes. Concurrent clients may therefore overwrite changes despite WebDAV locking, especially during long uploads. Avoid relying on locks as a strict concurrency guarantee when multiple clients modify the same files. Shared locks are represented by a single lock per resource; multiple simultaneous shared owners are not supported.
+**Locking under concurrent writes:** D1 lock acquisition, refresh, and release use atomic conditional SQL. D1 lock checks and file operations in R2 are separate. A lock can be acquired or expire after a write has passed its check but before the R2 operation completes. Concurrent clients may therefore overwrite changes despite WebDAV locking, especially during long uploads. Avoid relying on locks as a strict concurrency guarantee when multiple clients modify the same files. Shared locks can have multiple simultaneous owners.
 
 ## Client support
 
@@ -197,7 +197,9 @@ Authenticated debug routes live under `/_debug` (`/_debug/http-log`, `/_debug/wr
 
 ## Development and tests
 
-GitHub Actions runs all 280 automated tests locally in the Vitest Workers pool on pushes and pull requests, with no Cloudflare account required. Use Node.js 24 and pnpm 10 to install the locked dependencies.
+The separate Litmus workflow runs the `basic`, `copymove`, `props`, and `locks` suites against local Workers, R2, and D1. The `http` suite is excluded because its `Expect: 100-continue` check intermittently times out in the local runtime.
+
+GitHub Actions runs all 290 automated tests locally in the Vitest Workers pool on pushes and pull requests, with no Cloudflare account required. Use Node.js 24 and pnpm 10 to install the locked dependencies.
 
 ```bash
 npm run dev            # local server on port 8080

@@ -65,4 +65,4 @@ automatically delete expired rows. Periodically delete expired rows if many uniq
 paths are locked. The D1 lock manager uses atomic conditional SQL for acquisition, refresh, and release,
 including checks for overlapping directory locks. The R2 operation remains separate
 from the D1 lock check; see [current limitations](./README.md#current-limitations). Native Finder
-mounting is not part of the automated tests. Both suites contain 280 automated tests in total.
+mounting is not part of the automated tests. Both suites contain 290 automated tests in total.
