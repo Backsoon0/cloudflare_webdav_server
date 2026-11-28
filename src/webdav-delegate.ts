@@ -28,7 +28,9 @@ function normalizePath(pathname: string): string {
 }
 
 function removeTrailingSlash(path: string): string {
-	return path.replace(/\/+$/, '');
+	let end = path.length;
+	while (end > 0 && path[end - 1] === '/') end--;
+	return path.slice(0, end);
 }
 
 function ensureTrailingSlash(path: string): string {
