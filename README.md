@@ -74,9 +74,9 @@ Source comparison as of 2026-11-18 at the commits shown. A dash means the featur
 | Finder chunked upload with `X-Expected-Entity-Length` | Yes | No | No | No | No |
 | Finder deleting a `._*` sidecar that does not exist | `204`, so "Replace" succeeds | `404` | `404` | — | — |
 | `PUT` streamed into R2, not buffered in Worker memory | Yes, when `Content-Length` is known | No | No | Yes | No |
-| Automated tests | 290 tests, including Finder and Explorer request sequences, plus remote E2E scripts | litmus in CI (basic, copymove, props, locks) | litmus in CI (basic, copymove, props) | None for WebDAV | None |
+| Automated tests | 290 tests, including Finder and Explorer request sequences; Litmus basic, copymove, props, and locks in CI | litmus in CI (basic, copymove, props, locks) | litmus in CI (basic, copymove, props) | None for WebDAV | None |
 
-**When another project fits better:** if you want a file manager in the browser, FlareDrive and Davflare ship one and this project does not. If you need litmus results in CI today, r2-webdav and Davflare publish them.
+**When another project fits better:** if you want a file manager in the browser, FlareDrive and Davflare ship one and this project does not.
 
 ## Features
 
@@ -197,7 +197,7 @@ Authenticated debug routes live under `/_debug` (`/_debug/http-log`, `/_debug/wr
 
 ## Development and tests
 
-The separate Litmus workflow runs the `basic`, `copymove`, `props`, and `locks` suites against local Workers, R2, and D1. The `http` suite is excluded because its `Expect: 100-continue` check intermittently times out in the local runtime.
+The separate Litmus workflow runs all 100 tests in the `basic`, `copymove`, `props`, and `locks` suites against local Workers, R2, and D1. The `http` suite is excluded because its `Expect: 100-continue` check intermittently times out in the local runtime.
 
 GitHub Actions runs all 290 automated tests locally in the Vitest Workers pool on pushes and pull requests, with no Cloudflare account required. Use Node.js 24 and pnpm 10 to install the locked dependencies.
 

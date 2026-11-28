@@ -74,9 +74,9 @@ npm run deploy
 | 访达带 `X-Expected-Entity-Length` 的分块上传 | 是 | 否 | 否 | 否 | 否 |
 | 访达删除不存在的 `._*` 附属文件 | 返回 `204`，“替换”能成功 | `404` | `404` | — | — |
 | `PUT` 流式写入 R2，不在 Worker 内存里整体缓存 | 是（有 `Content-Length` 时） | 否 | 否 | 是 | 否 |
-| 自动化测试 | 290 个测试，含访达和资源管理器的请求序列，另有远程端到端脚本 | CI 跑 litmus（basic、copymove、props、locks） | CI 跑 litmus（basic、copymove、props） | 没有 WebDAV 测试 | 无 |
+| 自动化测试 | 290 个测试，含访达和资源管理器的请求序列；CI 跑 Litmus 的 basic、copymove、props 和 locks | CI 跑 litmus（basic、copymove、props、locks） | CI 跑 litmus（basic、copymove、props） | 没有 WebDAV 测试 | 无 |
 
-**什么时候别的项目更合适：** 想在浏览器里管理文件，FlareDrive 和 Davflare 自带网页文件管理器，本项目没有。需要现成的 litmus CI 结果，r2-webdav 和 Davflare 都公开了。
+**什么时候别的项目更合适：** 想在浏览器里管理文件，FlareDrive 和 Davflare 自带网页文件管理器，本项目没有。
 
 ## 功能
 
@@ -197,7 +197,7 @@ Cloudflare Worker
 
 ## 开发和测试
 
-独立的 Litmus 工作流在本地 Workers、R2 和 D1 上运行 `basic`、`copymove`、`props` 和 `locks` 测试。`http` 测试组暂未纳入，因为其中的 `Expect: 100-continue` 检查在本地运行时偶尔超时。
+独立的 Litmus 工作流在本地 Workers、R2 和 D1 上运行 `basic`、`copymove`、`props` 和 `locks` 四组共 100 项测试。`http` 测试组暂未纳入，因为其中的 `Expect: 100-continue` 检查在本地运行时偶尔超时。
 
 GitHub Actions 在 push 和 pull request 时，通过 Vitest Workers 池在本地运行全部 290 项自动化测试，无需 Cloudflare 账号。使用 Node.js 24 和 pnpm 10 安装锁定的依赖版本。
 
