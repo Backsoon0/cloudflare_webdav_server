@@ -4,7 +4,7 @@
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "s32webdav",
+	"name": "cloudflare-webdav-server",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-04-20",
 	"observability": {
@@ -41,14 +41,14 @@
 		"bindings": [
 			{
 				"name": "LOG_DO",
-				"new_sqlite_classes": "LogDurableObject"
+				"class_name": "LogDurableObject"
 			}
 		]
 	},
 	"migrations": [
 		{
 			"tag": "v1",
-			"new_classes": ["LogDurableObject"]
+			"new_sqlite_classes": ["LogDurableObject"]
 		}
 	],
 	/**
