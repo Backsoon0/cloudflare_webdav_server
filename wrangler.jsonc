@@ -26,14 +26,14 @@
 	"d1_databases": [
     {
       "binding": "DB",
-      "database_name": "s3acl",
-      "database_id": "c67c9e42-4869-4449-b4fd-25981ee60983",
+      "database_name": "webdav",
+      "database_id": "ee1da628-8b30-4295-9fd5-b95880aa62c5",
       "migrations_dir": "migrations-d1"
     }
   	],
 	"r2_buckets": [
 		{
-		"bucket_name": "her",
+		"bucket_name": "webdav",
 		"binding": "BUCKET"
 		}
   ],
