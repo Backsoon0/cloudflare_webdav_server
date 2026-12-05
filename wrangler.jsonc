@@ -41,7 +41,7 @@
 		"bindings": [
 			{
 				"name": "LOG_DO",
-				"class_name": "LogDurableObject"
+				"new_sqlite_classes": "LogDurableObject"
 			}
 		]
 	},
